@@ -491,11 +491,14 @@ def test_synthesizer_json_parsing():
 
 # ── Test full execution path (no network — dry run) ──────────────────
 
-def test_round_manager_calls_no_network():
+def test_round_manager_calls_no_network(monkeypatch):
     """RunManager.execute() should fail gracefully without llama-server.
 
     It should not crash — it should log errors and return partial results.
     """
+    def unavailable(*args, **kwargs):
+        raise ConnectionError("Synthetic model-unavailable fixture; no socket opened")
+    monkeypatch.setattr("httpx.post", unavailable)
     rm = RoundManager(server_url="http://127.0.0.1:18434")
 
     # This should NOT crash; it should return with errors

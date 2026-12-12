@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from finance_moe.facts import grounded_report, portfolio_facts
 from finance_moe.conflict import Conflict
 from finance_moe.context import RoundContext
 from finance_moe.debate import DebateOutcome, DebateRound
@@ -159,7 +160,7 @@ class RoundManager:
                 self.errors.append(error_msg)
                 self.round1_results.append({
                     "expert": expert_name,
-                    "score": 0,
+                    "score": None,
                     "findings": [],
                     "recommendations": [error_msg],
                     "confidence": 0.0,
@@ -174,14 +175,8 @@ class RoundManager:
             print("    No Phase 1 results — skipping conflict detection.", file=sys.stderr)
             return
 
-        # Build portfolio summary
-        total = sum(acc.get("balance", 0) for acc in portfolio.get("accounts", []))
-        portfolio_summary = (
-            f"Total value: ${total:,.2f}\n"
-            f"Risk tolerance: {portfolio.get('risk_tolerance', 'N/A')}\n"
-            f"Time horizon: {portfolio.get('time_horizon_years', 'N/A')} years\n"
-            f"Accounts: {len(portfolio.get('accounts', []))}"
-        )
+        # Shared deterministic facts, including explicit missing inputs.
+        portfolio_summary = json.dumps(portfolio_facts(portfolio))
 
         sys_pd, user_pd = conflict_detection_prompt(
             self.round1_results, portfolio_summary
@@ -274,15 +269,21 @@ class RoundManager:
         if not result["success"]:
             print(f"    Report synthesis failed: {result['text']}", file=sys.stderr)
             self.errors.append(f"Report synthesis failed: {result['text']}")
-            return {"error": result["text"]}
+            return grounded_report(portfolio)
 
-        return {"report": result["text"], "success": True}
+        return grounded_report(portfolio, result["text"])
 
-    def execute(self, portfolio: dict) -> dict:
+    def execute(self, portfolio: dict, *, model_off: bool = False) -> dict:
         """Run the full 4-phase pipeline."""
         self.start_time = time.time()
         print(f"\nStarting Finance MoE analysis (budget: {self.budget.total} calls)...",
               file=sys.stderr)
+
+        if model_off:
+            return {"portfolio": portfolio, "round1_results": [], "conflicts": [],
+                    "debate_outcomes": [], "report": grounded_report(portfolio),
+                    "errors": [], "budget": self.budget.get_summary(),
+                    "elapsed_seconds": time.time() - self.start_time}
 
         # Phase 1
         self._run_phase1(portfolio)
@@ -304,6 +305,7 @@ class RoundManager:
         return {
             "portfolio": portfolio,
             "round1_results": self.round1_results,
+            "model_outputs_verified": False,
             "conflicts": [c.to_dict() if hasattr(c, 'to_dict') else c for c in self.conflicts],
             "debate_outcomes": [o.__dict__ for o in self.debate_outcomes],
             "report": report_result,

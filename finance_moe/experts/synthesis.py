@@ -238,45 +238,9 @@ Is the debate going in circles, or is it converging toward agreement?
         Returns:
             Dict with 'report' key containing the full report text.
         """
-        total = sum(acc.get("balance", 0) for acc in portfolio.get("accounts", []))
-        portfolio_summary = json.dumps(portfolio, indent=2)
+        from finance_moe.facts import grounded_report
+        from finance_moe.prompts import report_prompt
 
-        conflict_summaries = []
-        for c in conflicts:
-            conflict_summaries.append(
-                f"- {c.topic}: {c.expert_a} vs {c.expert_b} "
-                f"[{c.severity}] → {c.resolution or 'unresolved'}"
-            )
-
-        system = (
-            "You are a Financial Synthesizer producing a final report.\n"
-            "Structure:\n"
-            "1. Executive Summary (resolutions and final recommendations)\n"
-            "2. Expert Scores\n"
-            "3. Conflict Resolutions\n"
-            "4. Final Recommendations (numbered, prioritized)\n"
-            "5. Overall Health Score\n"
-            "6. Appendix: Full Debate Transcripts"
-        )
-
-        user = (
-            f"Portfolio data:\n{portfolio_summary}\n\n"
-            f"Phase 1 Expert findings:\n" +
-            "\n".join(
-                f"[{f.get('expert', 'Unknown')}] Score: {f.get('score', 0)}/100"
-                for f in findings
-            ) + "\n\n"
-            f"Conflicts detected and resolved:\n" +
-            "\n".join(conflict_summaries) + "\n\n"
-            f"Debate transcripts: {len(debate_transcripts)} debates\n\n"
-            f"Produce the full report in this format:\n"
-            f"1. Executive section with resolutions\n"
-            f"2. Expert scores\n"
-            f"3. Conflict resolutions\n"
-            f"4. Final recommendations\n"
-            f"5. Overall health score (0-100)\n"
-            f"6. Appendix with full debate transcripts"
-        )
-
+        system, user = report_prompt(findings, conflicts, debate_transcripts, portfolio)
         response = self._call_llm(system, user, enable_thinking=True, max_tokens=8192)
-        return {"report": response, "success": True}
+        return grounded_report(portfolio, response)
