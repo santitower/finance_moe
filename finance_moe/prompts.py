@@ -201,48 +201,13 @@ def report_prompt(findings: list[dict], conflicts: list[Any],
     Returns:
         (system_prompt, user_prompt)
     """
-    portfolio_summary = json.dumps(portfolio, indent=2) if isinstance(portfolio, dict) else str(portfolio)
-
-    conflict_summaries = []
-    for c in conflicts:
-        if isinstance(c, dict):
-            conflict_summaries.append(
-                f"- {c.get('topic', 'Unknown')}: "
-                f"{c.get('expert_a', '')} vs {c.get('expert_b', '')} "
-                f"[{c.get('severity', 'unknown')}] → {c.get('resolution', 'unresolved')}"
-            )
-        else:
-            conflict_summaries.append(
-                f"- {c.topic}: {c.expert_a} vs {c.expert_b} [{c.severity}] → {c.resolution or 'unresolved'}"
-            )
-
-    system = (
-        "You are a Financial Synthesizer producing a final report.\n"
-        "Structure:\n"
-        "1. Executive Summary (resolutions and final recommendations)\n"
-        "2. Expert Scores\n"
-        "3. Conflict Resolutions\n"
-        "4. Final Recommendations (numbered, prioritized)\n"
-        "5. Overall Health Score\n"
-        "6. Appendix: Full Debate Transcripts"
+    from finance_moe.facts import portfolio_facts
+    facts = portfolio_facts(portfolio)
+    return (
+        "You are a Financial Synthesizer selecting deterministic fact references. "
+        "Return JSON only: {\"fact_order\": [\"fact_id\", ...]}. "
+        "Do not calculate, invent values, scores, predictions, or recommendations. "
+        "Unknown facts must remain unknown. Free text and additional fields are not published.",
+        "Select an order for the Executive report from these sourced facts:\n"
+        + json.dumps(facts, allow_nan=False),
     )
-
-    user = (
-        f"Portfolio data:\n{portfolio_summary}\n\n"
-        f"Phase 1 Expert findings:\n" +
-        "\n".join(
-            f"[{f.get('expert', 'Unknown')}] Score: {f.get('score', 0)}/100"
-            for f in findings
-        ) + "\n\n"
-        f"Conflicts detected and resolved:\n" +
-        "\n".join(conflict_summaries) + "\n\n"
-        f"Debate transcripts: {len(debate_transcripts)} debates\n\n"
-        f"Produce the full report in this format:\n"
-        f"1. Executive section with resolutions\n"
-        f"2. Expert scores\n"
-        f"3. Conflict resolutions\n"
-        f"4. Final recommendations\n"
-        f"5. Overall health score (0-100)\n"
-        f"6. Appendix with full debate transcripts"
-    )
-    return system, user

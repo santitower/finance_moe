@@ -26,6 +26,10 @@ def format_human(results: dict) -> str:
 
     # Executive section
     report = results.get("report", {})
+    if isinstance(report, dict) and "facts" in report:
+        # Expert scores/conflicts/transcripts are model commentary, not verified
+        # arithmetic. Keep them in the explicitly labelled JSON audit only.
+        return report["report"] + "\n\nEXECUTION METRICS\n" + str(results.get("budget", "N/A"))
     if isinstance(report, dict) and "report" in report:
         lines.append("=" * 80)
         lines.append("FINANCIAL MoE DEBATE REPORT")
@@ -44,7 +48,7 @@ def format_human(results: dict) -> str:
     for r in results.get("round1_results", []):
         expert = r.get("expert", "Unknown")
         score = r.get("score", 0)
-        lines.append(f"  {expert}: {score}/100")
+        lines.append(f"  {expert}: unverified model commentary; not a measured score")
 
     # Conflicts
     lines.append("")
@@ -146,6 +150,7 @@ def main():
         default="http://127.0.0.1:18434",
         help="LLM server URL (default: http://127.0.0.1:18434)",
     )
+    parser.add_argument("--no-model", action="store_true", help="Deterministic facts only; no model or network calls")
     args = parser.parse_args()
 
     # Load portfolio
@@ -153,7 +158,7 @@ def main():
 
     # Run analysis
     manager = RoundManager(server_url=args.server)
-    results = manager.execute(portfolio)
+    results = manager.execute(portfolio, model_off=args.no_model)
 
     # Format output
     if args.format == "json":
